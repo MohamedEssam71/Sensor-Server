@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.20)
+project(sensor_server LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# e.g. -DSANITIZE=address,undefined  or  -DSANITIZE=thread
+set(SANITIZE "" CACHE STRING "Sanitizers to enable")
+add_compile_options(-Wall -Wextra -Wpedantic)
+if(SANITIZE)
+  add_compile_options(-fsanitize=${SANITIZE} -fno-omit-frame-pointer -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=${SANITIZE})
+endif()
+
+find_package(Threads REQUIRED)
+add_library(sensor_core src/server.cpp)
+target_include_directories(sensor_core PUBLIC include)
+target_compile_definitions(sensor_core PUBLIC _GNU_SOURCE)
+target_link_libraries(sensor_core PUBLIC Threads::Threads)
+
+add_executable(sensor_server src/main.cpp)
+target_link_libraries(sensor_server PRIVATE sensor_core)
+
+add_executable(sensor_bench bench/benchmark.cpp)
+target_include_directories(sensor_bench PRIVATE tests)
+target_link_libraries(sensor_bench PRIVATE sensor_core)
+
+include(CTest)
+if(BUILD_TESTING)
+  find_package(GTest QUIET)
+  if(NOT GTest_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(googletest
+      URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz)
+    FetchContent_MakeAvailable(googletest)
+  endif()
+  include(GoogleTest)
+  add_executable(sensor_tests tests/unit_tests.cpp tests/integration_tests.cpp)
+  target_link_libraries(sensor_tests PRIVATE sensor_core GTest::gtest_main)
+  gtest_discover_tests(sensor_tests PROPERTIES TIMEOUT 60)
+endif()
